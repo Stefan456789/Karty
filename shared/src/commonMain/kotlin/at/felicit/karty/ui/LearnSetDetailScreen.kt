@@ -35,6 +35,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import at.felicit.karty.data.FlashcardRepository
+import at.felicit.karty.model.LeitnerBox
 import at.felicit.karty.ui.components.GradientButton
 import at.felicit.karty.ui.components.KartyCard
 import at.felicit.karty.ui.components.KartyFab
@@ -56,7 +57,7 @@ fun LearnSetDetailScreen(
 ) {
     val scope = rememberCoroutineScope()
     val flashcards by flashcardRepository.observeFlashcards(learnSetId).collectAsState(initial = emptyList())
-    val needsReviewCount = flashcards.count { it.mastered != true }
+    val needsReviewCount = flashcards.count { it.needsReview }
 
     Box(Modifier.fillMaxSize().safeContentPadding()) {
         Column(Modifier.fillMaxSize().padding(20.dp)) {
@@ -114,7 +115,7 @@ fun LearnSetDetailScreen(
                     items(flashcards, key = { it.id }) { card ->
                         KartyCard(modifier = Modifier.fillMaxWidth()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                MasteryDot(mastered = card.mastered)
+                                MasteryDot(boxLevel = card.boxLevel)
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     Text(
                                         card.question,
@@ -152,11 +153,11 @@ fun LearnSetDetailScreen(
 }
 
 @Composable
-private fun MasteryDot(mastered: Boolean?) {
-    val color = when (mastered) {
-        true -> KartySuccess
-        false -> KartyError
-        null -> KartySurfaceVariant
+private fun MasteryDot(boxLevel: Int) {
+    val color = when {
+        boxLevel == 0 -> KartyError
+        boxLevel >= LeitnerBox.maxLevel -> KartySuccess
+        else -> KartySurfaceVariant
     }
     Box(
         modifier = Modifier

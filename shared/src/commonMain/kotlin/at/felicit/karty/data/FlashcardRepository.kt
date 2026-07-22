@@ -2,12 +2,14 @@ package at.felicit.karty.data
 
 import at.felicit.karty.db.KartyDatabase
 import at.felicit.karty.model.Flashcard
+import at.felicit.karty.model.LeitnerBox
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlin.time.ExperimentalTime
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -21,7 +23,9 @@ interface FlashcardRepository {
         falseAnswers: List<String>
     ): Flashcard
     suspend fun deleteFlashcard(id: String)
-    suspend fun setMastered(id: String, mastered: Boolean)
+
+    /** Records the outcome of showing this card during a quiz and advances/resets its review box. */
+    suspend fun recordReview(id: String, correct: Boolean, currentBoxLevel: Int)
 }
 
 class FlashcardRepositoryImpl(
@@ -41,7 +45,8 @@ class FlashcardRepositoryImpl(
                         correctAnswer = it.correctAnswer,
                         falseAnswers = listOf(it.falseAnswer1, it.falseAnswer2, it.falseAnswer3),
                         createdAt = it.createdAt,
-                        mastered = it.mastered?.let { value -> value != 0L }
+                        boxLevel = it.boxLevel.toInt(),
+                        dueAt = it.dueAt
                     )
                 }
             }
@@ -79,7 +84,10 @@ class FlashcardRepositoryImpl(
         database.flashcardQueries.deleteFlashcard(id)
     }
 
-    override suspend fun setMastered(id: String, mastered: Boolean) {
-        database.flashcardQueries.updateMastered(if (mastered) 1L else 0L, id)
+    @OptIn(ExperimentalTime::class)
+    override suspend fun recordReview(id: String, correct: Boolean, currentBoxLevel: Int) {
+        val newLevel = LeitnerBox.nextLevel(currentBoxLevel, correct)
+        val dueAt = Clock.System.now().plus(LeitnerBox.intervalDays[newLevel].days).toEpochMilliseconds()
+        database.flashcardQueries.recordReview(newLevel.toLong(), dueAt, id)
     }
 }

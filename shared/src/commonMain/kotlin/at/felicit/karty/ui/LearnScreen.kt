@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,56 +59,78 @@ fun LearnScreen(
 ) {
     val scope = rememberCoroutineScope()
 
-    // Snapshot the quiz once at start: answering a card writes its mastered state to the
-    // database, and re-observing the live query here would reshuffle the in-progress quiz
-    // out from under the user on every answer.
-    var quizCards by remember { mutableStateOf<List<QuizCard>?>(null) }
+    // Snapshot the quiz once at start: reviewing a card writes to the database, and
+    // re-observing the live query here would reshuffle the in-progress quiz out from under
+    // the user on every answer. The queue below is then a purely local, in-memory structure
+    // for the rest of the session.
+    var totalUnique by remember { mutableIntStateOf(-1) }
+    var queue by remember { mutableStateOf(listOf<QuizCard>()) }
     LaunchedEffect(learnSetId, onlyReview) {
-        quizCards = flashcardRepository.observeFlashcards(learnSetId).first()
-            .filter { !onlyReview || it.mastered != true }
+        val cards = flashcardRepository.observeFlashcards(learnSetId).first()
+            .filter { !onlyReview || it.needsReview }
             .shuffled()
             .map { card -> QuizCard(card, (card.falseAnswers + card.correctAnswer).shuffled()) }
+        totalUnique = cards.size
+        queue = cards
     }
 
-    var currentIndex by remember { mutableIntStateOf(0) }
     var selectedAnswer by remember { mutableStateOf<String?>(null) }
-    var correctCount by remember { mutableIntStateOf(0) }
+    var clearedCount by remember { mutableIntStateOf(0) }
+    val missedIds = remember { mutableSetOf<String>() }
+    val reviewedIds = remember { mutableSetOf<String>() }
 
     Box(Modifier.fillMaxSize().safeContentPadding().padding(20.dp)) {
-        val cards = quizCards
         when {
-            cards == null -> CircularProgressIndicator(
+            totalUnique < 0 -> CircularProgressIndicator(
                 Modifier.align(Alignment.Center),
                 color = MaterialTheme.colorScheme.primary
             )
 
-            currentIndex >= cards.size -> LearnResult(
-                correctCount = correctCount,
-                total = cards.size,
+            totalUnique == 0 -> NothingToReview(onDone = onFinish)
+
+            queue.isEmpty() -> LearnResult(
+                clearedCount = clearedCount,
+                total = totalUnique,
+                missedCount = missedIds.size,
                 onDone = onFinish
             )
 
             else -> {
-                val quizCard = cards[currentIndex]
+                val quizCard = queue.first()
                 Column(Modifier.fillMaxSize()) {
                     KartyTopBar(title = learnSetName)
                     QuizCardView(
                         quizCard = quizCard,
                         selectedAnswer = selectedAnswer,
-                        progressLabel = "${currentIndex + 1} / ${cards.size}",
+                        progressLabel = "$clearedCount / $totalUnique",
                         onSelectAnswer = { answer ->
                             if (selectedAnswer == null) {
                                 selectedAnswer = answer
                                 val isCorrect = answer == quizCard.flashcard.correctAnswer
-                                if (isCorrect) correctCount++
-                                scope.launch {
-                                    flashcardRepository.setMastered(quizCard.flashcard.id, isCorrect)
+                                if (!isCorrect) missedIds += quizCard.flashcard.id
+                                if (reviewedIds.add(quizCard.flashcard.id)) {
+                                    scope.launch {
+                                        flashcardRepository.recordReview(
+                                            id = quizCard.flashcard.id,
+                                            correct = isCorrect,
+                                            currentBoxLevel = quizCard.flashcard.boxLevel
+                                        )
+                                    }
                                 }
                             }
                         },
                         onNext = {
+                            val wasCorrect = selectedAnswer == quizCard.flashcard.correctAnswer
+                            val rest = queue.drop(1)
+                            queue = if (wasCorrect) {
+                                clearedCount++
+                                rest
+                            } else {
+                                // Send it to the back of this round instead of dropping it —
+                                // mistakes get another shot before the session ends.
+                                rest + quizCard
+                            }
                             selectedAnswer = null
-                            currentIndex++
                         }
                     )
                 }
@@ -151,7 +174,12 @@ private fun QuizCardView(
         }
         Spacer(Modifier.weight(1f))
         if (selectedAnswer != null) {
-            GradientButton(text = "Next", onClick = onNext, modifier = Modifier.fillMaxWidth())
+            val wasCorrect = selectedAnswer == quizCard.flashcard.correctAnswer
+            GradientButton(
+                text = if (wasCorrect) "Next" else "Try again later",
+                onClick = onNext,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
@@ -198,7 +226,36 @@ private fun AnswerOption(
 }
 
 @Composable
-private fun LearnResult(correctCount: Int, total: Int, onDone: () -> Unit) {
+private fun NothingToReview(onDone: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            Icons.Default.CheckCircle,
+            contentDescription = null,
+            tint = KartySuccess,
+            modifier = Modifier.size(56.dp)
+        )
+        Text(
+            "Nothing to review right now",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(top = 16.dp)
+        )
+        GradientButton(text = "Done", onClick = onDone, modifier = Modifier.fillMaxWidth().padding(top = 24.dp))
+    }
+}
+
+@Composable
+private fun LearnResult(clearedCount: Int, total: Int, missedCount: Int, onDone: () -> Unit) {
+    val (headline, message) = when {
+        missedCount == 0 -> "Perfect run!" to "You nailed every card on the first try."
+        missedCount <= (total / 4).coerceAtLeast(1) -> "Great job!" to "Just $missedCount card${if (missedCount == 1) "" else "s"} needed a second try."
+        else -> "Nice work!" to "$missedCount card${if (missedCount == 1) "" else "s"} needed a retry — they'll come up sooner next time."
+    }
+
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
@@ -211,23 +268,29 @@ private fun LearnResult(correctCount: Int, total: Int, onDone: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.Default.EmojiEvents,
+                if (missedCount == 0) Icons.Default.EmojiEvents else Icons.Default.Replay,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.size(44.dp)
             )
         }
         Text(
-            "Nice work!",
+            headline,
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(top = 20.dp)
         )
         Text(
-            "$correctCount / $total correct",
+            "$clearedCount / $total cards cleared",
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp)
+        )
+        Text(
+            message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp)
         )
         GradientButton(
             text = "Done",
