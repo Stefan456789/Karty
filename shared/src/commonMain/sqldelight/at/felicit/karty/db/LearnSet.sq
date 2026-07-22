@@ -1,0 +1,14 @@
+CREATE TABLE learnSetEntity (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    createdAt INTEGER NOT NULL
+);
+
+selectAllLearnSets:
+SELECT * FROM learnSetEntity ORDER BY createdAt DESC;
+
+insertLearnSet:
+INSERT INTO learnSetEntity(id, name, createdAt) VALUES (?, ?, ?);
+
+deleteLearnSet:
+DELETE FROM learnSetEntity WHERE id = ?;

@@ -1,0 +1,23 @@
+CREATE TABLE flashcardEntity (
+    id TEXT NOT NULL PRIMARY KEY,
+    learnSetId TEXT NOT NULL,
+    question TEXT NOT NULL,
+    correctAnswer TEXT NOT NULL,
+    falseAnswer1 TEXT NOT NULL,
+    falseAnswer2 TEXT NOT NULL,
+    falseAnswer3 TEXT NOT NULL,
+    createdAt INTEGER NOT NULL
+);
+
+selectFlashcardsForSet:
+SELECT * FROM flashcardEntity WHERE learnSetId = ? ORDER BY createdAt ASC;
+
+insertFlashcard:
+INSERT INTO flashcardEntity(id, learnSetId, question, correctAnswer, falseAnswer1, falseAnswer2, falseAnswer3, createdAt)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteFlashcard:
+DELETE FROM flashcardEntity WHERE id = ?;
+
+deleteFlashcardsForSet:
+DELETE FROM flashcardEntity WHERE learnSetId = ?;
