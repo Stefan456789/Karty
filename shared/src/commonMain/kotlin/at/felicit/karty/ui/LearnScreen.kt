@@ -6,67 +6,87 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.safeContentPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import at.felicit.karty.data.FlashcardRepository
 import at.felicit.karty.model.Flashcard
+import at.felicit.karty.ui.components.GradientButton
+import at.felicit.karty.ui.components.KartyTopBar
+import at.felicit.karty.ui.theme.KartyError
+import at.felicit.karty.ui.theme.KartyOutline
+import at.felicit.karty.ui.theme.KartySuccess
+import at.felicit.karty.ui.theme.KartySurface
+import at.felicit.karty.ui.theme.KartySurfaceVariant
+import kotlinx.coroutines.launch
 
 private data class QuizCard(val flashcard: Flashcard, val options: List<String>)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LearnScreen(
     learnSetId: String,
     learnSetName: String,
     flashcardRepository: FlashcardRepository,
-    onFinish: () -> Unit
+    onFinish: () -> Unit,
+    onlyReview: Boolean = false
 ) {
+    val scope = rememberCoroutineScope()
     val flashcards by flashcardRepository.observeFlashcards(learnSetId).collectAsState(initial = null)
 
     val quizCards = remember(flashcards) {
-        flashcards?.shuffled()?.map { card ->
-            QuizCard(card, (card.falseAnswers + card.correctAnswer).shuffled())
-        }
+        flashcards
+            ?.filter { !onlyReview || it.mastered != true }
+            ?.shuffled()
+            ?.map { card -> QuizCard(card, (card.falseAnswers + card.correctAnswer).shuffled()) }
     }
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var selectedAnswer by remember { mutableStateOf<String?>(null) }
     var correctCount by remember { mutableIntStateOf(0) }
 
-    Scaffold(topBar = { TopAppBar(title = { Text(learnSetName) }) }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            val cards = quizCards
-            when {
-                cards == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                currentIndex >= cards.size -> LearnResult(
-                    correctCount = correctCount,
-                    total = cards.size,
-                    onDone = onFinish
-                )
-                else -> {
-                    val quizCard = cards[currentIndex]
+    Box(Modifier.fillMaxSize().safeContentPadding().padding(20.dp)) {
+        val cards = quizCards
+        when {
+            cards == null -> CircularProgressIndicator(
+                Modifier.align(Alignment.Center),
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            currentIndex >= cards.size -> LearnResult(
+                correctCount = correctCount,
+                total = cards.size,
+                onDone = onFinish
+            )
+
+            else -> {
+                val quizCard = cards[currentIndex]
+                Column(Modifier.fillMaxSize()) {
+                    KartyTopBar(title = learnSetName)
                     QuizCardView(
                         quizCard = quizCard,
                         selectedAnswer = selectedAnswer,
@@ -74,7 +94,11 @@ fun LearnScreen(
                         onSelectAnswer = { answer ->
                             if (selectedAnswer == null) {
                                 selectedAnswer = answer
-                                if (answer == quizCard.flashcard.correctAnswer) correctCount++
+                                val isCorrect = answer == quizCard.flashcard.correctAnswer
+                                if (isCorrect) correctCount++
+                                scope.launch {
+                                    flashcardRepository.setMastered(quizCard.flashcard.id, isCorrect)
+                                }
                             }
                         },
                         onNext = {
@@ -97,13 +121,18 @@ private fun QuizCardView(
     onNext: () -> Unit
 ) {
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
+        Modifier.fillMaxSize().padding(top = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(progressLabel, style = MaterialTheme.typography.labelLarge)
+        Text(
+            progressLabel,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Text(
             quizCard.flashcard.question,
             style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
             fontWeight = FontWeight.Bold
         )
         Spacer(Modifier.height(8.dp))
@@ -118,9 +147,7 @@ private fun QuizCardView(
         }
         Spacer(Modifier.weight(1f))
         if (selectedAnswer != null) {
-            Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) {
-                Text("Next")
-            }
+            GradientButton(text = "Next", onClick = onNext, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -134,20 +161,35 @@ private fun AnswerOption(
     onClick: () -> Unit
 ) {
     val backgroundColor = when {
-        !answered -> MaterialTheme.colorScheme.surfaceVariant
-        isCorrect -> Color(0xFF9CCC65)
-        isSelected -> Color(0xFFEF9A9A)
-        else -> MaterialTheme.colorScheme.surfaceVariant
+        answered && isCorrect -> KartySuccess.copy(alpha = 0.18f)
+        answered && isSelected -> KartyError.copy(alpha = 0.18f)
+        else -> KartySurface
+    }
+    val borderColor = when {
+        answered && isCorrect -> KartySuccess
+        answered && isSelected -> KartyError
+        else -> KartyOutline
     }
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(backgroundColor, MaterialTheme.shapes.medium)
-            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium)
+            .background(backgroundColor, MaterialTheme.shapes.large)
+            .border(1.5.dp, borderColor, MaterialTheme.shapes.large)
             .clickable(enabled = !answered) { onClick() }
             .padding(16.dp)
     ) {
-        Text(text)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            if (answered && isCorrect) {
+                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = KartySuccess)
+            } else if (answered && isSelected) {
+                Icon(Icons.Default.Cancel, contentDescription = null, tint = KartyError)
+            }
+        }
     }
 }
 
@@ -158,10 +200,35 @@ private fun LearnResult(correctCount: Int, total: Int, onDone: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Result", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(16.dp))
-        Text("$correctCount / $total correct", style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onDone) { Text("Done") }
+        Box(
+            modifier = Modifier
+                .size(88.dp)
+                .background(KartySurfaceVariant, androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Default.EmojiEvents,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(44.dp)
+            )
+        }
+        Text(
+            "Nice work!",
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(top = 20.dp)
+        )
+        Text(
+            "$correctCount / $total correct",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+        GradientButton(
+            text = "Done",
+            onClick = onDone,
+            modifier = Modifier.fillMaxWidth().padding(top = 32.dp)
+        )
     }
 }

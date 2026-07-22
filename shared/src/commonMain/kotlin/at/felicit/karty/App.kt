@@ -1,45 +1,58 @@
 package at.felicit.karty
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.backhandler.BackHandler
 import at.felicit.karty.ui.AddFlashcardScreen
 import at.felicit.karty.ui.ApiKeySettingsScreen
+import at.felicit.karty.ui.GenerateSetScreen
 import at.felicit.karty.ui.LearnScreen
 import at.felicit.karty.ui.LearnSetDetailScreen
 import at.felicit.karty.ui.LearnSetListScreen
+import at.felicit.karty.ui.components.ScreenBackground
+import at.felicit.karty.ui.theme.KartyTheme
 
 private sealed interface Screen {
     data object LearnSetList : Screen
     data class LearnSetDetail(val learnSetId: String, val learnSetName: String) : Screen
     data class AddFlashcard(val learnSetId: String) : Screen
-    data class Learn(val learnSetId: String, val learnSetName: String) : Screen
+    data class Learn(val learnSetId: String, val learnSetName: String, val onlyReview: Boolean = false) : Screen
+    data object GenerateSet : Screen
     data object ApiKeySettings : Screen
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun App(container: AppContainer) {
-    MaterialTheme {
-        Surface {
-            var backStack by remember { mutableStateOf(listOf<Screen>(Screen.LearnSetList)) }
+    KartyTheme {
+        var backStack by remember { mutableStateOf(listOf<Screen>(Screen.LearnSetList)) }
 
-            fun push(screen: Screen) {
-                backStack = backStack + screen
-            }
+        fun push(screen: Screen) {
+            backStack = backStack + screen
+        }
 
-            fun pop() {
-                if (backStack.size > 1) backStack = backStack.dropLast(1)
-            }
+        fun pop() {
+            if (backStack.size > 1) backStack = backStack.dropLast(1)
+        }
 
+        fun replaceWithDetail(learnSetId: String, learnSetName: String) {
+            backStack = listOf(Screen.LearnSetList, Screen.LearnSetDetail(learnSetId, learnSetName))
+        }
+
+        BackHandler(enabled = backStack.size > 1) { pop() }
+
+        ScreenBackground {
             when (val screen = backStack.last()) {
                 is Screen.LearnSetList -> LearnSetListScreen(
                     repository = container.learnSetRepository,
+                    settingsRepository = container.settingsRepository,
                     onOpenLearnSet = { id, name -> push(Screen.LearnSetDetail(id, name)) },
-                    onOpenSettings = { push(Screen.ApiKeySettings) }
+                    onOpenSettings = { push(Screen.ApiKeySettings) },
+                    onGenerateWithAi = { push(Screen.GenerateSet) }
                 )
 
                 is Screen.LearnSetDetail -> LearnSetDetailScreen(
@@ -48,6 +61,9 @@ fun App(container: AppContainer) {
                     flashcardRepository = container.flashcardRepository,
                     onAddFlashcard = { push(Screen.AddFlashcard(screen.learnSetId)) },
                     onStartLearning = { push(Screen.Learn(screen.learnSetId, screen.learnSetName)) },
+                    onPracticeMistakes = {
+                        push(Screen.Learn(screen.learnSetId, screen.learnSetName, onlyReview = true))
+                    },
                     onBack = { pop() }
                 )
 
@@ -55,15 +71,28 @@ fun App(container: AppContainer) {
                     learnSetId = screen.learnSetId,
                     flashcardRepository = container.flashcardRepository,
                     answerGenerator = container.answerGenerator,
+                    settingsRepository = container.settingsRepository,
                     onDone = { pop() },
-                    onCancel = { pop() }
+                    onCancel = { pop() },
+                    onOpenSettings = { push(Screen.ApiKeySettings) }
                 )
 
                 is Screen.Learn -> LearnScreen(
                     learnSetId = screen.learnSetId,
                     learnSetName = screen.learnSetName,
                     flashcardRepository = container.flashcardRepository,
-                    onFinish = { pop() }
+                    onFinish = { pop() },
+                    onlyReview = screen.onlyReview
+                )
+
+                is Screen.GenerateSet -> GenerateSetScreen(
+                    learnSetRepository = container.learnSetRepository,
+                    flashcardRepository = container.flashcardRepository,
+                    flashcardSetGenerator = container.flashcardSetGenerator,
+                    settingsRepository = container.settingsRepository,
+                    onCreated = { id, name -> replaceWithDetail(id, name) },
+                    onCancel = { pop() },
+                    onOpenSettings = { push(Screen.ApiKeySettings) }
                 )
 
                 is Screen.ApiKeySettings -> ApiKeySettingsScreen(

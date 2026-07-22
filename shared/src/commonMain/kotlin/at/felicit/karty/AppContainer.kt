@@ -2,6 +2,7 @@ package at.felicit.karty
 
 import app.cash.sqldelight.db.SqlDriver
 import at.felicit.karty.ai.AiAnswerGenerator
+import at.felicit.karty.ai.AiFlashcardSetGenerator
 import at.felicit.karty.ai.GeminiAnswerGenerator
 import at.felicit.karty.data.FlashcardRepository
 import at.felicit.karty.data.FlashcardRepositoryImpl
@@ -23,5 +24,8 @@ class AppContainer(
     val settingsRepository: SettingsRepository = SettingsRepositoryImpl(settings)
     val learnSetRepository: LearnSetRepository = LearnSetRepositoryImpl(database)
     val flashcardRepository: FlashcardRepository = FlashcardRepositoryImpl(database)
-    val answerGenerator: AiAnswerGenerator = GeminiAnswerGenerator(httpClient, settingsRepository)
+
+    private val geminiGenerator = GeminiAnswerGenerator(httpClient, settingsRepository)
+    val answerGenerator: AiAnswerGenerator = geminiGenerator
+    val flashcardSetGenerator: AiFlashcardSetGenerator = geminiGenerator
 }

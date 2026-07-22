@@ -21,3 +21,5 @@ node_modules/
 # Release signing (never commit real keys/passwords)
 keystore/
 androidApp/keystore.properties
+
+.claude/

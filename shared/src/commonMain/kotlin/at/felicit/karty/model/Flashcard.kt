@@ -6,7 +6,8 @@ data class Flashcard(
     val question: String,
     val correctAnswer: String,
     val falseAnswers: List<String>,
-    val createdAt: Long
+    val createdAt: Long,
+    val mastered: Boolean? = null
 ) {
     init {
         require(falseAnswers.size == 3) { "Flashcard requires exactly 3 false answers" }

@@ -6,15 +6,19 @@ CREATE TABLE flashcardEntity (
     falseAnswer1 TEXT NOT NULL,
     falseAnswer2 TEXT NOT NULL,
     falseAnswer3 TEXT NOT NULL,
-    createdAt INTEGER NOT NULL
+    createdAt INTEGER NOT NULL,
+    mastered INTEGER
 );
 
 selectFlashcardsForSet:
 SELECT * FROM flashcardEntity WHERE learnSetId = ? ORDER BY createdAt ASC;
 
 insertFlashcard:
-INSERT INTO flashcardEntity(id, learnSetId, question, correctAnswer, falseAnswer1, falseAnswer2, falseAnswer3, createdAt)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO flashcardEntity(id, learnSetId, question, correctAnswer, falseAnswer1, falseAnswer2, falseAnswer3, createdAt, mastered)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL);
+
+updateMastered:
+UPDATE flashcardEntity SET mastered = ? WHERE id = ?;
 
 deleteFlashcard:
 DELETE FROM flashcardEntity WHERE id = ?;

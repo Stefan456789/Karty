@@ -21,6 +21,7 @@ interface FlashcardRepository {
         falseAnswers: List<String>
     ): Flashcard
     suspend fun deleteFlashcard(id: String)
+    suspend fun setMastered(id: String, mastered: Boolean)
 }
 
 class FlashcardRepositoryImpl(
@@ -39,7 +40,8 @@ class FlashcardRepositoryImpl(
                         question = it.question,
                         correctAnswer = it.correctAnswer,
                         falseAnswers = listOf(it.falseAnswer1, it.falseAnswer2, it.falseAnswer3),
-                        createdAt = it.createdAt
+                        createdAt = it.createdAt,
+                        mastered = it.mastered?.let { value -> value != 0L }
                     )
                 }
             }
@@ -75,5 +77,9 @@ class FlashcardRepositoryImpl(
 
     override suspend fun deleteFlashcard(id: String) {
         database.flashcardQueries.deleteFlashcard(id)
+    }
+
+    override suspend fun setMastered(id: String, mastered: Boolean) {
+        database.flashcardQueries.updateMastered(if (mastered) 1L else 0L, id)
     }
 }
