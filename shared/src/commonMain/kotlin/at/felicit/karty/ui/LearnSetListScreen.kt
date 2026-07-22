@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
@@ -60,7 +61,8 @@ fun LearnSetListScreen(
     settingsRepository: SettingsRepository,
     onOpenLearnSet: (id: String, name: String) -> Unit,
     onOpenSettings: () -> Unit,
-    onGenerateWithAi: () -> Unit
+    onGenerateWithAi: () -> Unit,
+    onOpenSchedules: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val learnSets by repository.observeLearnSets().collectAsState(initial = emptyList())
@@ -73,6 +75,12 @@ fun LearnSetListScreen(
             KartyTopBar(
                 title = "Karty",
                 trailing = {
+                    IconCircleButton(
+                        icon = Icons.Default.CalendarMonth,
+                        contentDescription = "Schedules",
+                        onClick = onOpenSchedules
+                    )
+                    Box(Modifier.size(10.dp))
                     IconCircleButton(
                         icon = Icons.Default.Settings,
                         contentDescription = "Settings",

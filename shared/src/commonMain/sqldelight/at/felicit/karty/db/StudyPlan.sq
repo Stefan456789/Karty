@@ -1,0 +1,33 @@
+CREATE TABLE studyPlanEntity (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    targetDate INTEGER NOT NULL,
+    createdAt INTEGER NOT NULL
+);
+
+CREATE TABLE studyPlanLearnSetEntity (
+    studyPlanId TEXT NOT NULL,
+    learnSetId TEXT NOT NULL,
+    PRIMARY KEY (studyPlanId, learnSetId)
+);
+
+selectAllStudyPlans:
+SELECT * FROM studyPlanEntity ORDER BY targetDate ASC;
+
+insertStudyPlan:
+INSERT INTO studyPlanEntity(id, name, targetDate, createdAt) VALUES (?, ?, ?, ?);
+
+deleteStudyPlan:
+DELETE FROM studyPlanEntity WHERE id = ?;
+
+deleteStudyPlanLearnSets:
+DELETE FROM studyPlanLearnSetEntity WHERE studyPlanId = ?;
+
+deleteStudyPlanLearnSetsForLearnSet:
+DELETE FROM studyPlanLearnSetEntity WHERE learnSetId = ?;
+
+selectLearnSetIdsForPlan:
+SELECT learnSetId FROM studyPlanLearnSetEntity WHERE studyPlanId = ?;
+
+insertStudyPlanLearnSet:
+INSERT OR IGNORE INTO studyPlanLearnSetEntity(studyPlanId, learnSetId) VALUES (?, ?);

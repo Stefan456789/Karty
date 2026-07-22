@@ -42,6 +42,7 @@ class LearnSetRepositoryImpl(
     override suspend fun deleteLearnSet(id: String) {
         database.transaction {
             database.flashcardQueries.deleteFlashcardsForSet(id)
+            database.studyPlanQueries.deleteStudyPlanLearnSetsForLearnSet(id)
             database.learnSetQueries.deleteLearnSet(id)
         }
     }

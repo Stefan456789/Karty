@@ -10,6 +10,8 @@ import at.felicit.karty.data.LearnSetRepository
 import at.felicit.karty.data.LearnSetRepositoryImpl
 import at.felicit.karty.data.SettingsRepository
 import at.felicit.karty.data.SettingsRepositoryImpl
+import at.felicit.karty.data.StudyPlanRepository
+import at.felicit.karty.data.StudyPlanRepositoryImpl
 import at.felicit.karty.db.KartyDatabase
 import com.russhwolf.settings.Settings
 import io.ktor.client.HttpClient
@@ -24,6 +26,7 @@ class AppContainer(
     val settingsRepository: SettingsRepository = SettingsRepositoryImpl(settings)
     val learnSetRepository: LearnSetRepository = LearnSetRepositoryImpl(database)
     val flashcardRepository: FlashcardRepository = FlashcardRepositoryImpl(database)
+    val studyPlanRepository: StudyPlanRepository = StudyPlanRepositoryImpl(database)
 
     private val geminiGenerator = GeminiAnswerGenerator(httpClient, settingsRepository)
     val answerGenerator: AiAnswerGenerator = geminiGenerator

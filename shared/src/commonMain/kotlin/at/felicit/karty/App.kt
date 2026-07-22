@@ -7,12 +7,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.backhandler.BackHandler
+import at.felicit.karty.model.Flashcard
+import at.felicit.karty.model.StudyPlan
 import at.felicit.karty.ui.AddFlashcardScreen
 import at.felicit.karty.ui.ApiKeySettingsScreen
+import at.felicit.karty.ui.CreateStudyPlanScreen
 import at.felicit.karty.ui.GenerateSetScreen
+import at.felicit.karty.ui.QuizSession
 import at.felicit.karty.ui.LearnScreen
 import at.felicit.karty.ui.LearnSetDetailScreen
 import at.felicit.karty.ui.LearnSetListScreen
+import at.felicit.karty.ui.SchedulesScreen
+import at.felicit.karty.ui.StudyPlanDetailScreen
 import at.felicit.karty.ui.components.ScreenBackground
 import at.felicit.karty.ui.theme.KartyTheme
 
@@ -23,6 +29,10 @@ private sealed interface Screen {
     data class Learn(val learnSetId: String, val learnSetName: String, val onlyReview: Boolean = false) : Screen
     data object GenerateSet : Screen
     data object ApiKeySettings : Screen
+    data object Schedules : Screen
+    data object CreateStudyPlan : Screen
+    data class StudyPlanDetail(val plan: StudyPlan) : Screen
+    data class PlanLearn(val title: String, val cards: List<Flashcard>) : Screen
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -52,7 +62,8 @@ fun App(container: AppContainer) {
                     settingsRepository = container.settingsRepository,
                     onOpenLearnSet = { id, name -> push(Screen.LearnSetDetail(id, name)) },
                     onOpenSettings = { push(Screen.ApiKeySettings) },
-                    onGenerateWithAi = { push(Screen.GenerateSet) }
+                    onGenerateWithAi = { push(Screen.GenerateSet) },
+                    onOpenSchedules = { push(Screen.Schedules) }
                 )
 
                 is Screen.LearnSetDetail -> LearnSetDetailScreen(
@@ -81,6 +92,7 @@ fun App(container: AppContainer) {
                     learnSetId = screen.learnSetId,
                     learnSetName = screen.learnSetName,
                     flashcardRepository = container.flashcardRepository,
+                    settingsRepository = container.settingsRepository,
                     onFinish = { pop() },
                     onlyReview = screen.onlyReview
                 )
@@ -98,6 +110,41 @@ fun App(container: AppContainer) {
                 is Screen.ApiKeySettings -> ApiKeySettingsScreen(
                     settingsRepository = container.settingsRepository,
                     onBack = { pop() }
+                )
+
+                is Screen.Schedules -> SchedulesScreen(
+                    studyPlanRepository = container.studyPlanRepository,
+                    flashcardRepository = container.flashcardRepository,
+                    settingsRepository = container.settingsRepository,
+                    onOpenPlan = { plan -> push(Screen.StudyPlanDetail(plan)) },
+                    onCreatePlan = { push(Screen.CreateStudyPlan) },
+                    onBack = { pop() }
+                )
+
+                is Screen.CreateStudyPlan -> CreateStudyPlanScreen(
+                    learnSetRepository = container.learnSetRepository,
+                    studyPlanRepository = container.studyPlanRepository,
+                    onCreated = { pop() },
+                    onCancel = { pop() }
+                )
+
+                is Screen.StudyPlanDetail -> StudyPlanDetailScreen(
+                    plan = screen.plan,
+                    learnSetRepository = container.learnSetRepository,
+                    flashcardRepository = container.flashcardRepository,
+                    studyPlanRepository = container.studyPlanRepository,
+                    settingsRepository = container.settingsRepository,
+                    onStartSession = { title, cards -> push(Screen.PlanLearn(title, cards)) },
+                    onDeleted = { pop() },
+                    onBack = { pop() }
+                )
+
+                is Screen.PlanLearn -> QuizSession(
+                    title = screen.title,
+                    cards = screen.cards,
+                    flashcardRepository = container.flashcardRepository,
+                    settingsRepository = container.settingsRepository,
+                    onFinish = { pop() }
                 )
             }
         }

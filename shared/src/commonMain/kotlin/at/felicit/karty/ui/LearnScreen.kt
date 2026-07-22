@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import at.felicit.karty.data.FlashcardRepository
+import at.felicit.karty.data.SettingsRepository
 import at.felicit.karty.model.Flashcard
 import at.felicit.karty.ui.components.GradientButton
 import at.felicit.karty.ui.components.KartyTopBar
@@ -54,30 +55,61 @@ fun LearnScreen(
     learnSetId: String,
     learnSetName: String,
     flashcardRepository: FlashcardRepository,
+    settingsRepository: SettingsRepository,
     onFinish: () -> Unit,
     onlyReview: Boolean = false
 ) {
+    var cards by remember { mutableStateOf<List<Flashcard>?>(null) }
+    LaunchedEffect(learnSetId, onlyReview) {
+        cards = flashcardRepository.observeFlashcards(learnSetId).first()
+            .filter { !onlyReview || it.needsReview }
+    }
+
+    QuizSession(
+        title = learnSetName,
+        cards = cards,
+        flashcardRepository = flashcardRepository,
+        settingsRepository = settingsRepository,
+        onFinish = onFinish
+    )
+}
+
+/**
+ * A quiz session over an explicit, already-loaded list of cards (possibly spanning several
+ * learn sets, as with a study plan's daily session). Reviewing a card writes to the database,
+ * so — like [LearnScreen] — the queue below is snapshotted once and never re-derived from a
+ * live query, or every answer would reshuffle the in-progress round.
+ */
+@Composable
+fun QuizSession(
+    title: String,
+    cards: List<Flashcard>?,
+    flashcardRepository: FlashcardRepository,
+    settingsRepository: SettingsRepository,
+    onFinish: () -> Unit
+) {
     val scope = rememberCoroutineScope()
 
-    // Snapshot the quiz once at start: reviewing a card writes to the database, and
-    // re-observing the live query here would reshuffle the in-progress quiz out from under
-    // the user on every answer. The queue below is then a purely local, in-memory structure
-    // for the rest of the session.
     var totalUnique by remember { mutableIntStateOf(-1) }
     var queue by remember { mutableStateOf(listOf<QuizCard>()) }
-    LaunchedEffect(learnSetId, onlyReview) {
-        val cards = flashcardRepository.observeFlashcards(learnSetId).first()
-            .filter { !onlyReview || it.needsReview }
-            .shuffled()
-            .map { card -> QuizCard(card, (card.falseAnswers + card.correctAnswer).shuffled()) }
-        totalUnique = cards.size
-        queue = cards
+    LaunchedEffect(cards) {
+        val loaded = cards ?: return@LaunchedEffect
+        totalUnique = loaded.size
+        queue = loaded.shuffled().map { card -> QuizCard(card, (card.falseAnswers + card.correctAnswer).shuffled()) }
     }
 
     var selectedAnswer by remember { mutableStateOf<String?>(null) }
     var clearedCount by remember { mutableIntStateOf(0) }
     val missedIds = remember { mutableSetOf<String>() }
     val reviewedIds = remember { mutableSetOf<String>() }
+    var streakAfterSession by remember { mutableStateOf<Int?>(null) }
+
+    val sessionFinished = totalUnique > 0 && queue.isEmpty()
+    LaunchedEffect(sessionFinished) {
+        if (sessionFinished && streakAfterSession == null) {
+            streakAfterSession = settingsRepository.recordStudySessionCompleted()
+        }
+    }
 
     Box(Modifier.fillMaxSize().safeContentPadding().padding(20.dp)) {
         when {
@@ -88,17 +120,20 @@ fun LearnScreen(
 
             totalUnique == 0 -> NothingToReview(onDone = onFinish)
 
-            queue.isEmpty() -> LearnResult(
-                clearedCount = clearedCount,
-                total = totalUnique,
-                missedCount = missedIds.size,
-                onDone = onFinish
-            )
+            sessionFinished -> {
+                LearnResult(
+                    clearedCount = clearedCount,
+                    total = totalUnique,
+                    missedCount = missedIds.size,
+                    streak = streakAfterSession ?: settingsRepository.getStudyStreak(),
+                    onDone = onFinish
+                )
+            }
 
             else -> {
                 val quizCard = queue.first()
                 Column(Modifier.fillMaxSize()) {
-                    KartyTopBar(title = learnSetName)
+                    KartyTopBar(title = title)
                     QuizCardView(
                         quizCard = quizCard,
                         selectedAnswer = selectedAnswer,
@@ -249,7 +284,7 @@ private fun NothingToReview(onDone: () -> Unit) {
 }
 
 @Composable
-private fun LearnResult(clearedCount: Int, total: Int, missedCount: Int, onDone: () -> Unit) {
+private fun LearnResult(clearedCount: Int, total: Int, missedCount: Int, streak: Int, onDone: () -> Unit) {
     val (headline, message) = when {
         missedCount == 0 -> "Perfect run!" to "You nailed every card on the first try."
         missedCount <= (total / 4).coerceAtLeast(1) -> "Great job!" to "Just $missedCount card${if (missedCount == 1) "" else "s"} needed a second try."
@@ -292,6 +327,14 @@ private fun LearnResult(clearedCount: Int, total: Int, missedCount: Int, onDone:
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp)
         )
+        if (streak > 1) {
+            Text(
+                "🔥 $streak day streak",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.padding(top = 16.dp)
+            )
+        }
         GradientButton(
             text = "Done",
             onClick = onDone,
