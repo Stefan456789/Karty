@@ -23,7 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +43,7 @@ import at.felicit.karty.ui.theme.KartyOutline
 import at.felicit.karty.ui.theme.KartySuccess
 import at.felicit.karty.ui.theme.KartySurface
 import at.felicit.karty.ui.theme.KartySurfaceVariant
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private data class QuizCard(val flashcard: Flashcard, val options: List<String>)
@@ -56,13 +57,16 @@ fun LearnScreen(
     onlyReview: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
-    val flashcards by flashcardRepository.observeFlashcards(learnSetId).collectAsState(initial = null)
 
-    val quizCards = remember(flashcards) {
-        flashcards
-            ?.filter { !onlyReview || it.mastered != true }
-            ?.shuffled()
-            ?.map { card -> QuizCard(card, (card.falseAnswers + card.correctAnswer).shuffled()) }
+    // Snapshot the quiz once at start: answering a card writes its mastered state to the
+    // database, and re-observing the live query here would reshuffle the in-progress quiz
+    // out from under the user on every answer.
+    var quizCards by remember { mutableStateOf<List<QuizCard>?>(null) }
+    LaunchedEffect(learnSetId, onlyReview) {
+        quizCards = flashcardRepository.observeFlashcards(learnSetId).first()
+            .filter { !onlyReview || it.mastered != true }
+            .shuffled()
+            .map { card -> QuizCard(card, (card.falseAnswers + card.correctAnswer).shuffled()) }
     }
 
     var currentIndex by remember { mutableIntStateOf(0) }
