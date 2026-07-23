@@ -172,7 +172,11 @@ private fun StudyPlanRow(
 
             Text(
                 "${progress.learnedCards} / ${progress.totalCards} learned" +
-                    if (progress.recommendedToday > 0) " · ${progress.recommendedToday} suggested today" else "",
+                    if (progress.recommendedToday > 0) {
+                        " · ${progress.recommendedToday} card${if (progress.recommendedToday == 1) "" else "s"} suggested today"
+                    } else {
+                        ""
+                    },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp)

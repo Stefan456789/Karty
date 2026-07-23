@@ -148,7 +148,7 @@ fun StudyPlanDetailScreen(
                             Icon(Icons.Default.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                             Column(Modifier.padding(start = 10.dp)) {
                                 Text(
-                                    "${progress.recommendedToday} cards suggested today",
+                                    "${progress.recommendedToday} card${if (progress.recommendedToday == 1) "" else "s"} suggested today",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )

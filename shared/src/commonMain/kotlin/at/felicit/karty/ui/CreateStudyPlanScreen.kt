@@ -16,10 +16,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,16 +49,6 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.launch
 
-private data class DurationOption(val label: String, val days: Int)
-
-private val DURATION_OPTIONS = listOf(
-    DurationOption("3 days", 3),
-    DurationOption("1 week", 7),
-    DurationOption("2 weeks", 14),
-    DurationOption("1 month", 30),
-    DurationOption("2 months", 60)
-)
-
 @OptIn(ExperimentalTime::class)
 @Composable
 fun CreateStudyPlanScreen(
@@ -65,7 +61,10 @@ fun CreateStudyPlanScreen(
     val learnSets by learnSetRepository.observeLearnSets().collectAsState(initial = emptyList())
 
     var name by remember { mutableStateOf("") }
-    var durationDays by remember { mutableStateOf(7) }
+    val defaultTargetDate = remember { Clock.System.now().plus(7.days).toEpochMilliseconds() }
+    var targetDate by remember { mutableStateOf(defaultTargetDate) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = defaultTargetDate)
     val selectedSetIds = remember { mutableStateOf(setOf<String>()) }
 
     val canCreate = name.isNotBlank() && selectedSetIds.value.isNotEmpty()
@@ -96,16 +95,26 @@ fun CreateStudyPlanScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Row(
-                                    modifier = Modifier.padding(top = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp)
+                                        .background(KartySurfaceVariant, MaterialTheme.shapes.medium)
+                                        .border(1.dp, KartyOutline, MaterialTheme.shapes.medium)
+                                        .clickable { showDatePicker = true }
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    DURATION_OPTIONS.forEach { option ->
-                                        DurationChip(
-                                            label = option.label,
-                                            selected = option.days == durationDays,
-                                            onClick = { durationDays = option.days }
-                                        )
-                                    }
+                                    Icon(
+                                        Icons.Default.CalendarMonth,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        formatDate(targetDate),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(start = 10.dp)
+                                    )
                                 }
                             }
                         }
@@ -162,7 +171,6 @@ fun CreateStudyPlanScreen(
                 enabled = canCreate,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
-                    val targetDate = Clock.System.now().plus(durationDays.days).toEpochMilliseconds()
                     scope.launch {
                         studyPlanRepository.createStudyPlan(name.trim(), targetDate, selectedSetIds.value.toList())
                         onCreated()
@@ -171,21 +179,37 @@ fun CreateStudyPlanScreen(
             )
         }
     }
-}
 
-@Composable
-private fun DurationChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val background = if (selected) MaterialTheme.colorScheme.primary else KartySurfaceVariant
-    val border = if (selected) MaterialTheme.colorScheme.primary else KartyOutline
-    val textColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-    Box(
-        modifier = Modifier
-            .background(background, MaterialTheme.shapes.medium)
-            .border(1.dp, border, MaterialTheme.shapes.medium)
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
-        Text(label, color = textColor, style = MaterialTheme.typography.labelLarge)
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { targetDate = it }
+                    showDatePicker = false
+                }) {
+                    Text("OK", color = MaterialTheme.colorScheme.primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            colors = DatePickerDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                titleContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                headlineContentColor = MaterialTheme.colorScheme.onSurface,
+                selectedDayContainerColor = MaterialTheme.colorScheme.primary,
+                selectedDayContentColor = MaterialTheme.colorScheme.onPrimary,
+                todayDateBorderColor = MaterialTheme.colorScheme.primary,
+                todayContentColor = MaterialTheme.colorScheme.primary,
+                selectedYearContainerColor = MaterialTheme.colorScheme.primary,
+                selectedYearContentColor = MaterialTheme.colorScheme.onPrimary
+            )
+        ) {
+            DatePicker(state = datePickerState)
+        }
     }
 }
 
